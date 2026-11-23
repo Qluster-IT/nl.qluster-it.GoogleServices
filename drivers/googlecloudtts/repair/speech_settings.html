@@ -114,6 +114,7 @@
       else await Homey.done();
     });
   };
+  get('fields').disabled = false;
   get('reload').disabled = true;
   try {
     applyChoices(await Homey.emit('list_speakers', 'cached'));

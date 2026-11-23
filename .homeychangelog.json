@@ -1558,5 +1558,20 @@
     "ru": "При необходимости включайте поддерживаемые телевизоры Samsung для объявлений и выключайте их после завершения.\nУлучшены ссылки на речь и восстановление воспроизведения, в том числе приостановленного звука Windows.",
     "ko": "지원되는 삼성 TV를 안내 방송에 맞춰 선택적으로 켜고 방송 후 다시 끌 수 있습니다.\n음성 URL과 일시 정지된 Windows 오디오를 포함한 재생 복원을 개선했습니다.",
     "ar": "يمكن اختيار تشغيل أجهزة تلفزيون Samsung المدعومة للإعلانات وإيقافها بعد ذلك.\nتم تحسين روابط الصوت واستعادة التشغيل، بما في ذلك صوت Windows المتوقف مؤقتًا."
+  },
+  "3.2.1": {
+    "en": "Fixed speech device setup and repair settings.\nSonos announcements now default to Play Separately.",
+    "nl": "Instellingen voor het toevoegen en repareren van spraakapparaten hersteld.\nSonos-aankondigingen gebruiken nu standaard Apart afspelen.",
+    "da": "Rettet indstillingerne ved opsætning og reparation af taleenheder.\nSonos-meddelelser bruger nu Afspil separat som standard.",
+    "de": "Einstellungen beim Einrichten und Reparieren von Sprachgeräten korrigiert.\nSonos-Durchsagen verwenden jetzt standardmäßig Getrennt abspielen.",
+    "es": "Corregidos los ajustes de configuración y reparación de dispositivos de voz.\nLos avisos de Sonos usan ahora Reproducir por separado de forma predeterminada.",
+    "fr": "Correction des paramètres de configuration et de réparation des appareils vocaux.\nLes annonces Sonos utilisent désormais Lire séparément par défaut.",
+    "it": "Corrette le impostazioni di configurazione e riparazione dei dispositivi vocali.\nGli annunci Sonos usano ora Riproduci separatamente per impostazione predefinita.",
+    "no": "Rettet innstillingene ved oppsett og reparasjon av taleenheter.\nSonos-kunngjøringer bruker nå Spill av separat som standard.",
+    "sv": "Fixade inställningarna vid installation och reparation av talenheter.\nSonos-meddelanden använder nu Spela separat som standard.",
+    "pl": "Naprawiono ustawienia konfiguracji i naprawy urządzeń głosowych.\nKomunikaty Sonos domyślnie używają teraz opcji Odtwarzaj osobno.",
+    "ru": "Исправлены настройки при добавлении и восстановлении голосовых устройств.\nДля объявлений Sonos теперь по умолчанию используется режим «Воспроизводить отдельно».",
+    "ko": "음성 기기 설정 및 복구 화면의 설정을 수정했습니다.\nSonos 안내 방송은 이제 기본적으로 개별 재생을 사용합니다.",
+    "ar": "تم إصلاح إعدادات إضافة الأجهزة الصوتية وإصلاحها.\nتستخدم إعلانات Sonos الآن خيار تشغيل منفصل افتراضيًا."
   }
 }

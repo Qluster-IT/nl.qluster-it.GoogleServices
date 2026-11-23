@@ -86,7 +86,7 @@ The three **All speakers** options discover available targets for each announcem
 - **All speakers (no TVs)** skips recognized televisions and video-capable Cast receivers but includes recognized soundbars.
 - **All speakers (no TVs or TV speakers)** also skips recognized soundbars and home theater speakers, regardless of which input they are using. If an included Sonos room is already grouped with an excluded room, that group is left alone.
 
-The exclusions depend on the metadata devices advertise; an unrecognized device may still be included. Sonos discovery also checks the household's room list for reachable rooms that missed the network scan. **Temporarily group Sonos rooms** is on by default: the app pauses the group's existing audio before joining more rooms so it doesn't play on those rooms before the announcement. Compatible Sonos rooms play synchronized speech, then their original groups are restored. Bonded stereo members stay together. Other speakers and protocols play independently; universal UPnP/DLNA grouping is not supported.
+The exclusions depend on the metadata devices advertise; an unrecognized device may still be included. Sonos discovery also checks the household's room list for reachable rooms that missed the network scan. In **Play in Sync** mode, the app pauses the group's existing audio before joining more rooms so it doesn't play on those rooms before the announcement. Compatible Sonos rooms play synchronized speech, then their original groups are restored. Bonded stereo members stay together. Other speakers and protocols play independently; universal UPnP/DLNA grouping is not supported.
 
 Audio-only Cast targets such as Nest Mini and Chromecast Audio can still receive announcements with TV exclusions. Video-capable Cast targets such as Chromecast Ultra and Nest Hub are skipped. The app cannot determine what a Cast dongle is physically connected to or filter individual members of a Cast speaker group.
 
@@ -96,10 +96,10 @@ To reuse the same speakers, open **Google Services → App settings → Speakers
 
 In **Pair**, **Repair**, and **Saved groups**, speaker lists show the last discovered devices while Homey checks the network in the background. **Refresh speakers** forces a new scan. Flow card pickers cannot update a list after it is returned, so they use a recent scan or wait for discovery before showing speakers.
 
-Set the **Sonos announcement mode** under **App settings → Speakers**. A speech device's **Advanced Settings** can override the app default, and an **Announce** Flow card can override both:
+Set the **Sonos announcement mode** under **App settings → Speakers**. The default is **Play Separately**. A speech device's **Advanced Settings** can override the app default, and an **Announce** Flow card can override both:
 
 - **Play Separately:** Sends a native Sonos announcement directly to each selected room on supported speakers. It can start quickly and play over what’s already playing. Other rooms in the same Sonos group don’t hear it, and the group stays as it is. Sonos manages the background level; **Speaker volume (%)** only sets the announcement volume, subject to Sonos limits. The selected rooms may not start at exactly the same time. If a room can’t play the native announcement, the Flow reports an error instead of switching modes.
-- **Play in Sync:** Compatible selected Sonos rooms play together and then return to their original groups. Existing devices and Flows keep their previous behavior, including the **Temporarily group Sonos rooms** setting, until a mode is explicitly changed. Existing groups that include excluded rooms may be left alone to avoid playing outside the selection.
+- **Play in Sync:** Compatible selected Sonos rooms play together and then return to their original groups. Existing groups that include excluded rooms may be left alone to avoid playing outside the selection.
 
 For an individual Sonos room, Homey can reuse its verified address without waiting for a background scan. On first use after a restart, it checks the last known address directly. For **Play Separately** on a saved group of Sonos rooms, Homey still verifies the selected rooms before playing. Reserving fixed IP addresses for your speakers helps avoid repeat scans. If the connection fails before anything was sent to change playback, Homey can find the individual room again and try once in the same run. If a command may already have reached the speaker, Homey reports the failure and refreshes the address for the next run rather than risking playing the same announcement twice.
 
@@ -171,6 +171,11 @@ Better Logic Library
 BLL coding is optional in supported text fields. When Better Logic Library is unavailable, text is passed through unchanged and BLL expressions are not evaluated.
 
 ## Changelog
+
+### 3.2.1
+
+- Fixed speech device setup and repair settings.
+- Sonos announcements now default to Play Separately.
 
 ### 3.2.0
 

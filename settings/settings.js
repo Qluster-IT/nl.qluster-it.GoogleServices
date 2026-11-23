@@ -56,7 +56,7 @@ async function onHomeyReady(Homey) {
         const modeStatus = document.getElementById('sonosModeStatus');
         const key = 'sonosAnnouncementMode';
         call('get', key).then(value => {
-            let current = value === 'selected' ? 'selected' : 'sync';
+            let current = value === 'sync' ? 'sync' : 'selected';
             sonosMode.value = current;
             sonosMode.disabled = false;
             sonosMode.addEventListener('change', async () => {

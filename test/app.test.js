@@ -428,10 +428,10 @@ test('direct playback defaults grouping and resume on, preserves opt-outs and va
     return { url: 'http://homey.invalid/tts/example.mp3' };
   });
   await run({ device, text: 'Default settings' });
-  assert.deepEqual(played[0].options, { group: true, resume: true, delay: 0, volume: undefined });
+  assert.deepEqual(played[0].options, { group: true, resume: true, delay: 0, volume: undefined, sonosClip: true });
   assert.equal(played[0].media.duration, 1500);
   await run({ device, text: 'One speaker', speaker: { id: 'one' }, volume: 0 });
-  assert.deepEqual(played[1].options, { group: false, resume: true, delay: 0, volume: 0 });
+  assert.deepEqual(played[1].options, { group: false, resume: true, delay: 0, volume: 0, sonosClip: true });
   settings.announcement_group_sonos = settings.announcement_resume = false;
   await run({ device, text: 'Explicit opt-outs' });
   assert.equal(played[2].options.group, false);
@@ -646,6 +646,76 @@ test('a malformed DLNA playback response never replays an uncertain transport wr
   await assert.rejects(playback.playSingle(room, { url: 'http://homey.invalid/tts/test.mp3', type: 'audio/mpeg' }),
     error => error.code === 'HPE_INVALID_HEADER_TOKEN' && error.beforePlayback !== true);
   assert.deepEqual(commands, ['"AVTransport#SetAVTransportURI"']);
+});
+
+test('speech Pair and Repair forms enable loaded settings without waiting for speaker discovery', async () => {
+  const vm = require('node:vm');
+  for (const driver of ['googletts', 'googlecloudtts', 'translate']) {
+    for (const view of ['pair', 'repair']) {
+      for (const fail of [false, true]) {
+        const fields = new Map();
+        const get = id => {
+          if (!fields.has(id)) fields.set(id, {
+            disabled: id === 'settings-fields', value: '', checked: false, children: [],
+            append(...items) { this.children.push(...items); },
+            add(option) { this.children.push(option); },
+            replaceChildren(...items) { this.children = items; },
+            setAttribute() {}, reportValidity: () => true, scrollIntoView() {}
+          });
+          return fields.get(id);
+        };
+        let finishConfig, finishDiscovery, finishSave;
+        const config = new Promise((resolve, reject) => {
+          finishConfig = fail ? () => reject(new Error('Settings unavailable')) : () => resolve({
+            settings: { enabled: true }, speaker: null, next: null,
+            fields: [{ id: 'enabled', type: 'checkbox', label: 'Enabled', hint: '' }]
+          });
+        });
+        const discovery = new Promise(resolve => { finishDiscovery = resolve; });
+        const save = new Promise(resolve => { finishSave = resolve; });
+        let saved, done = false;
+        const html = fs.readFileSync(require.resolve(`../drivers/${driver}/${view}/speech_settings.html`), 'utf8');
+        const source = fs.readFileSync(require.resolve(`../.homeycompose/drivers/${view}/speech_settings/index.html`), 'utf8');
+        assert.equal(html, source, `${driver} ${view}: generated view matches Compose source`);
+        const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+        const running = vm.runInNewContext(script, {
+          document: { getElementById: get, createElement: () => ({ append() {}, setAttribute() {} }) },
+          Option: function Option(label, value) { this.label = label; this.value = value; },
+          Homey: {
+            __: key => key, setTitle() {}, done: async () => { done = true; },
+            emit(event, data) {
+              if (event === 'get_speech_settings') return config;
+              if (event === 'list_speakers') return discovery;
+              if (event === 'save_speech_settings') { saved = data; return save; }
+              throw new Error(`Unexpected event ${event}`);
+            }
+          }
+        });
+        assert.equal(get('settings-fields').disabled, true, `${driver} ${view}: initially disabled`);
+        finishConfig();
+        await new Promise(resolve => setImmediate(resolve));
+        if (fail) {
+          await running;
+          assert.equal(get('settings-fields').disabled, true);
+          assert.equal(get('settings-status').textContent, 'Settings unavailable');
+          continue;
+        }
+        assert.equal(get('settings-fields').disabled, false, `${driver} ${view}: enabled before discovery`);
+        assert.equal(get('settings-reload').disabled, true);
+        get('settings-form').onsubmit({ preventDefault() {} });
+        assert.equal(get('settings-fields').disabled, true, 'disabled during save');
+        assert.equal(saved.settings.enabled, true);
+        assert.equal(saved.speaker, null);
+        finishSave();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(done, true);
+        assert.equal(get('settings-fields').disabled, false, 'enabled after save');
+        finishDiscovery([]);
+        await running;
+        assert.equal(get('settings-reload').disabled, false);
+      }
+    }
+  }
 });
 
 test('speech setup saves complete settings per session and preserves an offline default during repair', async () => {
@@ -1737,6 +1807,27 @@ test('Maps refresh ignores overlapping button presses and restores saved reading
   assert.equal(imageRequests, 1);
   assert.equal(routeRequests, 1);
   await restartedDevice.onUninit();
+});
+
+test('Sonos app settings show the separate playback default and retain explicit modes', async () => {
+  const vm = require('node:vm');
+  for (const [savedMode, expectedMode] of [[null, 'selected'], ['selected', 'selected'], ['sync', 'sync']]) {
+    const fields = Object.fromEntries([
+      'cloudJSON', 'cloudProject', 'cloudApiKey', 'mapsApiKey', 'mapsRouteImages', 'mapsRouteTraffic',
+      'defaultCloudVoice', 'save', 'settingsStatus', 'sonosAnnouncementMode', 'sonosModeStatus'
+    ].map(id => [id, { value: '', add() {}, addEventListener() {} }]));
+    const context = vm.createContext({
+      document: { getElementById: id => fields[id], querySelectorAll: () => [] },
+      Option: class {}
+    });
+    vm.runInContext(fs.readFileSync(require.resolve('../settings/settings.js'), 'utf8'), context);
+    await context.onHomeyReady({
+      ready() {},
+      get(key, callback) { callback(null, key === 'sonosAnnouncementMode' ? savedMode : null); }
+    });
+    assert.equal(fields.sonosAnnouncementMode.value, expectedMode);
+    assert.equal(fields.sonosAnnouncementMode.disabled, false);
+  }
 });
 
 test('Maps image settings default to enabled and save an explicit opt-out', async () => {

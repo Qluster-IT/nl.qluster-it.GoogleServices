@@ -14,7 +14,8 @@ test('Flow mode overrides device mode and device mode overrides app mode', () =>
   assert.equal(resolveSonosMode('selected', 'sync', 'sync'), 'selected');
   assert.equal(resolveSonosMode('default', 'sync', 'selected'), 'sync');
   assert.equal(resolveSonosMode(undefined, 'default', 'selected'), 'selected');
-  assert.equal(resolveSonosMode(undefined, undefined, undefined), 'default');
+  assert.equal(resolveSonosMode(undefined, undefined, undefined), 'selected');
+  assert.equal(resolveSonosMode('default', 'default', 'sync'), 'sync');
 });
 
 test('AudioClip sends room-specific volume zero and finishes only for its own clip', async () => {
