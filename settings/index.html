@@ -361,6 +361,22 @@
               </div>
             </div>
           </section>
+          <section class="settings-card" aria-labelledby="tvPowerHeading">
+            <h2 class="card-heading" id="tvPowerHeading" data-i18n="settings.tv_power">Automatic TV power</h2>
+            <div class="card-body">
+              <p class="field-help" data-i18n="settings.tv_power_help">For announcements only: Homey switches on a selected Samsung TV that is off, and switches it off again afterwards. A TV that was already on stays on. Music and other playback never switch a TV on or off.</p>
+              <p class="field-help" data-i18n="settings.tv_power_link_help">Switch the TV on before you select it. Homey saves the TV's network address so it can wake it later. If the TV asks, allow Google Services.</p>
+              <div class="field" id="tvPowerList"></div>
+              <div class="field">
+                <label class="checkbox-label" for="tvPowerAll">
+                  <input type="checkbox" class="hy-nostyle" id="tvPowerAll" disabled />
+                  <span data-i18n="settings.tv_power_all">Also for "All speakers"</span>
+                </label>
+                <p class="field-help" data-i18n="settings.tv_power_all_help">Applies to every selected TV above when a Flow announces on All speakers. The All speakers options without TVs never switch TVs on.</p>
+              </div>
+              <p class="field-help save-status" id="tvPowerStatus" role="status"></p>
+            </div>
+          </section>
           <section class="settings-card" aria-labelledby="speakerGroupsHeading">
             <h2 class="card-heading" id="speakerGroupsHeading" data-i18n="settings.saved_groups">Saved groups</h2>
             <div class="card-body">

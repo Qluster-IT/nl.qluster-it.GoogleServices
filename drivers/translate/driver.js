@@ -119,7 +119,7 @@ class GoogleTranslateDriver extends Homey.Driver {
                     if (!targetlanguagecode) throw new Error("Targetlanguagecode not set.");
                     const sourcelanguagecode =  (action.oc ? (args.sourcelanguagecode ? args.sourcelanguagecode.id : null) :args.sourcelanguagecode)  || args.device.getSetting('languagecode');
                     if (!sourcelanguagecode) throw new Error("Sourcelanguagecode not set.");
-                    const { selectSpeaker, playAnnouncement } = require('../../lib/speaker-announcements');
+                    const { selectSpeaker, releaseSpeaker, playAnnouncement } = require('../../lib/speaker-announcements');
                     const speaker = await selectSpeaker(this.homey, args.device);
                     this.translate(args.translate, sourcelanguagecode, targetlanguagecode).then(async (translation) => {
                         if (!translation) {
@@ -143,7 +143,7 @@ class GoogleTranslateDriver extends Homey.Driver {
                     }).catch(err => {
                         this.error(action.id + '.registerRunListener err: ', err);
                         defer.reject('Did you configure the JSON and Project in the settingspage?\nError:' + (err.message || err));
-                    });
+                    }).finally(() => releaseSpeaker(speaker));
                 } catch (error) {
                     this.error(action.id + '.registerRunListener error: ', error);
                     defer.reject('Did you configure the JSON and Project in the settingspage?');

@@ -11,11 +11,17 @@ function initSpeakerGroups(Homey, call) {
     const members = el('speakerGroupMembers');
     const status = el('speakerGroupStatus');
     const discoveryStatus = el('groupDiscoveryStatus');
+    const tvList = el('tvPowerList');
+    const tvAll = el('tvPowerAll');
+    const tvStatus = el('tvPowerStatus');
     let groups = null;
     let speakers = [];
     let draft = null;
     let busy = false;
     let discovering = false;
+    let tvPower = null;
+    let tvBusy = false;
+    const linkedTvs = () => new Set((tvPower?.tvs ?? []).filter(tv => tv.linked).map(tv => tv.id));
 
     function showTab(index, focus = false) {
         tabs.forEach((tab, i) => {
@@ -58,7 +64,8 @@ function initSpeakerGroups(Homey, call) {
             saved.members.some(member => {
                 const current = draft.members.get(member.id);
                 return !current || (current.volumeOffset ?? 0) !== (member.volumeOffset ?? 0) ||
-                    (current.maxVolume ?? 100) !== (member.maxVolume ?? 100);
+                    (current.maxVolume ?? 100) !== (member.maxVolume ?? 100) ||
+                    (current.autoPower === true) !== (member.autoPower === true);
             });
     }
 
@@ -129,6 +136,24 @@ function initSpeakerGroups(Homey, call) {
                     updateReadout();
                 };
             });
+            if (linkedTvs().has(speaker.id)) {
+                const power = document.createElement('label');
+                power.className = 'checkbox-label';
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.className = 'hy-nostyle';
+                box.checked = draft.members.get(speaker.id)?.autoPower === true;
+                box.addEventListener('change', () => {
+                    const member = draft.members.get(speaker.id);
+                    if (!member) return;
+                    if (box.checked) member.autoPower = true;
+                    else delete member.autoPower;
+                    updateButtons();
+                });
+                power.append(box, translate('tv_power_member'));
+                fields.append(power);
+                resetSliders.push(() => { box.checked = false; });
+            }
             row.append(label, fields);
             members.append(row);
         }
@@ -169,6 +194,7 @@ function initSpeakerGroups(Homey, call) {
                 renderMembers();
             }
             discoveryStatus.textContent = speakers.length ? '' : translate('group_no_speakers');
+            void loadTvPower();
         } catch (error) {
             discoveryStatus.textContent = `${translate('group_scan_failed')} ${error.message || error}`;
         } finally {
@@ -178,6 +204,70 @@ function initSpeakerGroups(Homey, call) {
     }
 
     const confirm = message => call('confirm', message, 'warning');
+
+    function renderTvPower() {
+        tvList.textContent = '';
+        tvAll.checked = tvPower?.all === true;
+        tvAll.disabled = tvBusy || !tvPower;
+        if (!tvPower) return;
+        if (!tvPower.tvs.length) {
+            const empty = document.createElement('p');
+            empty.className = 'field-help';
+            empty.textContent = translate('tv_power_none');
+            tvList.append(empty);
+        }
+        for (const tv of tvPower.tvs) {
+            const label = document.createElement('label');
+            label.className = 'checkbox-label';
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.className = 'hy-nostyle';
+            box.checked = tv.auto === true;
+            box.disabled = tvBusy;
+            box.addEventListener('change', () => void updateTvPower(`/tv-power/${encodeURIComponent(tv.id)}`, box.checked,
+                box.checked && !tv.linked ? translate('tv_power_linking') : ''));
+            label.append(box, tv.name);
+            tvList.append(label);
+        }
+    }
+
+    function acceptTvPower(response) {
+        tvPower = Array.isArray(response?.tvs) ? response : null;
+        renderTvPower();
+        renderMembers();
+    }
+
+    async function updateTvPower(url, enabled, pending) {
+        tvBusy = true;
+        renderTvPower();
+        tvStatus.textContent = pending;
+        try {
+            acceptTvPower(await api('PUT', url, { enabled }));
+            tvStatus.textContent = translate('tv_power_saved');
+        } catch (error) {
+            tvStatus.textContent = `${translate('tv_power_failed')} ${error.message || error}`;
+        } finally {
+            tvBusy = false;
+            renderTvPower();
+        }
+    }
+
+    // Lists the saved TVs first, then any Samsung TVs found by a new scan.
+    async function loadTvPower(discover = false) {
+        try {
+            const listed = await api('GET', '/tv-power');
+            if (!tvBusy) acceptTvPower(listed);
+            if (discover) {
+                await api('GET', '/announcement-speakers?refresh=wait');
+                const found = await api('GET', '/tv-power');
+                if (!tvBusy) acceptTvPower(found);
+            }
+        } catch (error) {
+            if (!tvPower) tvStatus.textContent = `${translate('tv_power_load_failed')} ${error.message || error}`;
+        }
+    }
+
+    tvAll.addEventListener('change', () => void updateTvPower('/tv-power', tvAll.checked, ''));
 
     async function loadGroups() {
         busy = true;
@@ -189,6 +279,7 @@ function initSpeakerGroups(Homey, call) {
             groups = await api('GET', '/speaker-groups');
             renderGroups();
             status.textContent = '';
+            void loadTvPower(true);
         } catch (error) {
             status.textContent = `${translate('groups_load_failed')} ${error.message || error}`;
         } finally {
@@ -229,7 +320,8 @@ function initSpeakerGroups(Homey, call) {
                 renderGroups();
                 selectGroup(null);
             } else {
-                const selected = [...draft.members.values()].map(({ id, volumeOffset, maxVolume }) => ({ id, volumeOffset, maxVolume }));
+                const selected = [...draft.members.values()].map(({ id, volumeOffset, maxVolume, autoPower }) =>
+                    ({ id, volumeOffset, maxVolume, autoPower: autoPower === true }));
                 const saved = await api('POST', '/speaker-groups', { id: draft.id, name: draft.name, members: selected });
                 groups = [...groups.filter(group => group.id !== saved.id), saved];
                 renderGroups();

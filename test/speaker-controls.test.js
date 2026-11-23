@@ -3,32 +3,103 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const Module = require('node:module');
+const net = require('node:net');
 const test = require('node:test');
 const { EventEmitter } = require('node:events');
 const { XMLParser } = require('fast-xml-parser');
 
 const announcement = { url: 'http://homey.invalid/tts/test.mp3', type: 'audio/mpeg', duration: 0 };
 const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-function load(fetch, cast) {
+function load(fetch, cast, exportName = 'SpeakerControls') {
   const filename = require.resolve('../lib/speaker-controls');
   const m = new Module(filename, module);
   m.filename = filename;
   m.paths = module.paths;
   m.require = id => id === 'node-fetch' ? fetch : id === 'castv2-client' ? cast : Module.prototype.require.call(m, id);
   m._compile(fs.readFileSync(filename, 'utf8'), filename);
-  return m.exports.SpeakerControls;
+  return m.exports[exportName];
 }
+
+test('malformed HTTP replies retry SOAP reads once but never repeat writes', async () => {
+  const calls = [];
+  let failures = 1, bodyFailure = false;
+  const malformed = () => Object.assign(new Error('Invalid header token'), { type: 'system', code: 'HPE_INVALID_HEADER_TOKEN' });
+  const soap = load(async (_, options) => {
+    const action = /#([^"]+)/.exec(options.headers.SOAPAction)[1];
+    calls.push(action);
+    if (failures-- > 0) {
+      if (bodyFailure) return { ok: true, text: async () => { throw malformed(); } };
+      throw malformed();
+    }
+    return { ok: true, text: async () => `<Envelope><Body><${action}Response><CurrentVolume>42</CurrentVolume></${action}Response></Body></Envelope>` };
+  }, undefined, 'soap');
+  const service = { endpoint: 'http://speaker.invalid/control', service: 'RenderingControl' };
+  assert.equal((await soap(service, 'GetVolume')).CurrentVolume, '42');
+  failures = 1;
+  bodyFailure = true;
+  assert.equal((await soap(service, 'GetVolume')).CurrentVolume, '42');
+  failures = 1;
+  bodyFailure = false;
+  await assert.rejects(soap(service, 'SetVolume', { DesiredVolume: 42 }), { code: 'HPE_INVALID_HEADER_TOKEN' });
+  assert.deepEqual(calls, ['GetVolume', 'GetVolume', 'GetVolume', 'GetVolume', 'SetVolume']);
+  calls.length = 0;
+  failures = 3;
+  await assert.rejects(soap(service, 'GetVolume'), { code: 'HPE_INVALID_HEADER_TOKEN' });
+  assert.deepEqual(calls, ['GetVolume', 'GetVolume']);
+  const connectionCalls = [];
+  const brokenConnection = load(async (_, options) => {
+    connectionCalls.push(options.headers.SOAPAction);
+    throw Object.assign(new Error('Connection reset'), { type: 'system', code: 'ECONNRESET' });
+  }, undefined, 'soap');
+  await assert.rejects(brokenConnection(service, 'GetVolume'), { code: 'ECONNRESET' });
+  assert.equal(connectionCalls.length, 1);
+});
+
+test('real HTTP parser errors retry a read once without replaying a write', async t => {
+  const calls = [];
+  const server = net.createServer(socket => {
+    let request = '';
+    socket.on('data', chunk => {
+      request += chunk.toString('latin1');
+      if (!request.includes('\r\n\r\n')) return;
+      socket.removeAllListeners('data');
+      const action = /SOAPAction:\s*"[^"]+#([^"]+)"/i.exec(request)?.[1];
+      calls.push(action);
+      if (calls.length === 1 || action === 'SetVolume') {
+        socket.end(Buffer.from('HTTP/1.1 200 OK\r\n\u0000x: \r\nContent-Length: 0\r\nConnection: close\r\n\r\n', 'latin1'));
+      } else {
+        const body = `<Envelope><Body><${action}Response><CurrentVolume>42</CurrentVolume></${action}Response></Body></Envelope>`;
+        socket.end(`HTTP/1.1 200 OK\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
+      }
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  const soap = load(require('node-fetch'), undefined, 'soap');
+  const service = { endpoint: `http://127.0.0.1:${server.address().port}/control`, service: 'RenderingControl' };
+  assert.equal((await soap(service, 'GetVolume')).CurrentVolume, '42');
+  await assert.rejects(soap(service, 'SetVolume', { DesiredVolume: 42 }), { code: 'HPE_INVALID_HEADER_TOKEN' });
+  assert.deepEqual(calls, ['GetVolume', 'GetVolume', 'SetVolume']);
+});
 
 function fixture({ count = 2, failJoin, unsupportedVolume = false, changeVolume = false, changeSource = false,
   bondLag = 0, resetCoordinatorOnJoin = false, nestedBond = false, startupStates = [], failAnnouncementAt = 0,
   failDetach, returnToInput = false, detachOnInput, staleDetachObserver = false, omitFollower = false,
   loseJoinReply = false, loseDetachReply, missingBondAfterDetach = false, resumeTransitions = 0, missingSnapshot,
   typedResponses = false, originalUri, autoPlayRestoredSource = false, playbackPositions = [],
-  restoreTransitions = 0, changeOnPause = false, losePauseReply = false, prepareTransitions } = {}) {
+  restoreTransitions = 0, changeOnPause = false, losePauseReply = false, prepareTransitions,
+  restorePausedReads = 0, seekRequiresPlaying = false, volumeChangeOnPause, loseRestoreUriReply = false,
+  secondLoadStarts = false, volumeChangeBeforeSecondLoad = false, seekIgnored = false, seekUnsupported = false } = {}) {
   const calls = [], reports = [];
   let announcements = 0;
   let staleDetachReads = 1;
   let pendingResume = 0;
+  let restoredPlaying = false;
+  let reloadedOriginal = false;
+  let originalLoads = 0;
   const positions = {};
   const rooms = Array.from({ length: count }, (_, i) => String.fromCharCode(65 + i));
   const states = Object.fromEntries(rooms.map(id => [id, {
@@ -82,6 +153,9 @@ function fixture({ count = 2, failJoin, unsupportedVolume = false, changeVolume 
       if (autoPlayRestoredSource && state.uri === originalUri && state.state === 'TRANSITIONING' && restoreTransitions-- <= 0) {
         state.state = 'PLAYING';
       }
+      if (reloadedOriginal && autoPlayRestoredSource && state.uri === originalUri && state.state === 'PAUSED_PLAYBACK' &&
+          restorePausedReads > 0 && --restorePausedReads === 0) state.state = 'PLAYING';
+      if (reloadedOriginal && autoPlayRestoredSource && state.uri === originalUri && state.state === 'PLAYING') restoredPlaying = true;
       if (id === 'B' && state.state === 'TRANSITIONING' && pendingResume > 0) {
         if (--pendingResume === 0) state.state = 'PLAYING';
       }
@@ -93,9 +167,15 @@ function fixture({ count = 2, failJoin, unsupportedVolume = false, changeVolume 
       }
       return result(action, { CurrentTransportState: state.state });
     }
-    if (action === 'GetPositionInfo') return result(action, state.uri.startsWith('http://homey.invalid/tts/')
-      ? playbackPositions.shift() ?? { Track: '3', RelTime: '0:01:23' }
-      : { Track: '3', RelTime: '0:01:23' });
+    if (action === 'GetPositionInfo') {
+      if (secondLoadStarts && originalLoads === 1 && state.state === 'PAUSED_PLAYBACK') {
+        if (volumeChangeBeforeSecondLoad) state.volume = 18;
+        return result(action, { Track: '1', TrackURI: originalUri, RelTime: '0:00:00', TrackDuration: '0:00:00' });
+      }
+      return result(action, state.uri.startsWith('http://homey.invalid/tts/')
+        ? playbackPositions.shift() ?? { Track: '3', RelTime: '0:01:23' }
+        : { Track: '3', RelTime: positions[id] || (seekIgnored && reloadedOriginal ? '0:00:00' : '0:01:23') });
+    }
     if (action === 'GetVolume') return result(action, { CurrentVolume: state.volume });
     if (action === 'SetVolume') {
       if (unsupportedVolume) return response('<Envelope><Body><Fault><detail><UPnPError><errorCode>401</errorCode></UPnPError></detail></Fault></Body></Envelope>', 500);
@@ -112,8 +192,11 @@ function fixture({ count = 2, failJoin, unsupportedVolume = false, changeVolume 
         if (resetCoordinatorOnJoin) positions[state.coordinator] = '0:00:00';
       } else {
         state.uri = body.CurrentURI;
+        if (body.CurrentURI === originalUri) { reloadedOriginal = true; originalLoads++; }
         state.state = autoPlayRestoredSource && body.CurrentURI === originalUri
-          ? restoreTransitions ? 'TRANSITIONING' : 'PLAYING' : 'STOPPED';
+          ? secondLoadStarts && originalLoads > 1 ? 'PLAYING'
+            : restorePausedReads ? 'PAUSED_PLAYBACK' : restoreTransitions ? 'TRANSITIONING' : 'PLAYING' : 'STOPPED';
+        if (loseRestoreUriReply && body.CurrentURI === originalUri) throw new Error('lost SetAVTransportURI acknowledgement');
         if (id === detachOnInput && state.uri.startsWith('x-sonos-htastream:')) state.coordinator = id;
       }
     }
@@ -124,13 +207,22 @@ function fixture({ count = 2, failJoin, unsupportedVolume = false, changeVolume 
       state.state = 'STOPPED';
       if (id === loseDetachReply) throw new Error('network failure after leaving');
     }
-    if (action === 'Seek' && body.Unit === 'REL_TIME') positions[id] = body.Target;
+    if (action === 'Seek' && body.Unit === 'REL_TIME') {
+      if (seekUnsupported) {
+        return response('<Envelope><Body><Fault><detail><UPnPError><errorCode>710</errorCode></UPnPError></detail></Fault></Body></Envelope>', 500);
+      }
+      if (seekRequiresPlaying && !restoredPlaying) {
+        return response('<Envelope><Body><Fault><detail><UPnPError><errorCode>701</errorCode></UPnPError></detail></Fault></Body></Envelope>', 500);
+      }
+      if (!seekIgnored) positions[id] = body.Target;
+    }
     if (action === 'Play') {
       pendingResume = id === 'B' ? resumeTransitions : 0;
       state.state = pendingResume ? 'TRANSITIONING' : 'PLAYING';
     }
     if (action === 'Pause') {
       state.state = 'PAUSED_PLAYBACK';
+      if (volumeChangeOnPause !== undefined) state.volume = volumeChangeOnPause;
       if (changeOnPause) { state.uri = 'http://user.invalid/new-source'; state.state = 'PLAYING'; }
       if (losePauseReply) throw new Error('lost Pause acknowledgement');
     }
@@ -148,7 +240,7 @@ function fixture({ count = 2, failJoin, unsupportedVolume = false, changeVolume 
 async function finish(t, controls) {
   let finished = false;
   const completion = controls.tail.then(() => { finished = true; });
-  for (let i = 0; i < 48 && !finished; i++) {
+  for (let i = 0; i < 120 && !finished; i++) {
     t.mock.timers.tick(1000);
     await new Promise(resolve => setImmediate(resolve));
   }
@@ -210,6 +302,127 @@ test('Windows restoration waits for the source to settle and never repeats an un
     assert.equal(reports.length, lost ? 1 : 0);
     if (lost) assert.match(reports[0].message, /lost Pause acknowledgement/);
   }
+});
+
+test('Windows restoration silences delayed autoplay and seeks only after the source has loaded', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const uri = 'http://music.invalid/track.mp3';
+  const { controls, states, speakers, calls, positions, reports } = fixture({
+    count: 1, originalUri: uri, autoPlayRestoredSource: true, restorePausedReads: 4, seekRequiresPlaying: true
+  });
+  Object.assign(speakers[0], { protocol: 'dlna', windowsRenderer: true });
+  states.A.state = 'PAUSED_PLAYBACK';
+  await controls.start(speakers, announcement, { resume: true });
+  await finish(t, controls);
+  const commands = calls.filter(([, action]) => ['SetVolume', 'SetAVTransportURI', 'Pause', 'Seek'].includes(action));
+  assert.deepEqual(commands.map(([, action]) => action), ['SetVolume', 'SetAVTransportURI', 'Pause', 'Seek', 'SetVolume']);
+  assert.equal(commands[0][2].DesiredVolume, '0');
+  assert.equal(commands[4][2].DesiredVolume, '12');
+  assert.equal(states.A.uri, uri);
+  assert.equal(states.A.state, 'PAUSED_PLAYBACK');
+  assert.equal(states.A.volume, 12);
+  assert.equal(positions.A, '0:01:23');
+  assert.deepEqual(reports, []);
+});
+
+test('Windows restoration reloads a confirmed but unloaded source once while still silent', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const uri = 'http://music.invalid/track.mp3';
+  const { controls, states, speakers, calls, positions, reports } = fixture({
+    count: 1, originalUri: uri, autoPlayRestoredSource: true, restorePausedReads: 1000,
+    secondLoadStarts: true, seekRequiresPlaying: true
+  });
+  Object.assign(speakers[0], { protocol: 'dlna', windowsRenderer: true });
+  states.A.state = 'PAUSED_PLAYBACK';
+  await controls.start(speakers, announcement, { resume: true });
+  await finish(t, controls);
+  assert.equal(calls.filter(([, action]) => action === 'SetAVTransportURI').length, 2);
+  assert.equal(states.A.state, 'PAUSED_PLAYBACK');
+  assert.equal(states.A.volume, 12);
+  assert.equal(positions.A, '0:01:23');
+  assert.deepEqual(reports, []);
+});
+
+test('Windows restoration does not reload an unready source after a volume change', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const uri = 'http://music.invalid/track.mp3';
+  const { controls, states, speakers, calls, reports } = fixture({
+    count: 1, originalUri: uri, autoPlayRestoredSource: true, restorePausedReads: 1000,
+    secondLoadStarts: true, volumeChangeBeforeSecondLoad: true
+  });
+  Object.assign(speakers[0], { protocol: 'dlna', windowsRenderer: true });
+  states.A.state = 'PAUSED_PLAYBACK';
+  await controls.start(speakers, announcement, { resume: true });
+  await finish(t, controls);
+  assert.equal(calls.filter(([, action]) => action === 'SetAVTransportURI').length, 1);
+  assert.equal(states.A.volume, 18);
+  assert.equal(reports.length, 1);
+});
+
+test('Windows restoration reports an unsupported or ineffective seek', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const unsupported of [false, true]) {
+    const uri = 'http://music.invalid/track.mp3';
+    const { controls, states, speakers, reports } = fixture({
+      count: 1, originalUri: uri, autoPlayRestoredSource: true,
+      seekIgnored: !unsupported, seekUnsupported: unsupported
+    });
+    Object.assign(speakers[0], { protocol: 'dlna', windowsRenderer: true });
+    states.A.state = 'PAUSED_PLAYBACK';
+    await controls.start(speakers, announcement, { resume: true });
+    await finish(t, controls);
+    assert.equal(states.A.state, 'PAUSED_PLAYBACK');
+    assert.equal(reports.length, 1);
+    assert.match(reports[0].message, /(?:did not|cannot) restore the paused position/);
+  }
+});
+
+test('an unready Windows source is not sought or unsafely unmuted', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const uri = 'http://music.invalid/track.mp3';
+  const { controls, states, speakers, calls, reports } = fixture({
+    count: 1, originalUri: uri, autoPlayRestoredSource: true, restorePausedReads: 1000, seekRequiresPlaying: true
+  });
+  Object.assign(speakers[0], { protocol: 'dlna', windowsRenderer: true });
+  states.A.state = 'PAUSED_PLAYBACK';
+  await controls.start(speakers, announcement, { resume: true });
+  await finish(t, controls);
+  assert.equal(states.A.volume, 0);
+  assert.ok(!calls.some(([, action]) => action === 'Seek' || action === 'Pause'));
+  assert.equal(reports.length, 1);
+  assert.match(reports[0].message, /could not be safely unmuted/);
+});
+
+test('Windows restoration preserves a user volume change while the source is loading', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const uri = 'http://music.invalid/track.mp3';
+  const { controls, states, speakers, calls, reports } = fixture({
+    count: 1, originalUri: uri, autoPlayRestoredSource: true, volumeChangeOnPause: 18
+  });
+  Object.assign(speakers[0], { protocol: 'dlna', windowsRenderer: true });
+  states.A.state = 'PAUSED_PLAYBACK';
+  await controls.start(speakers, announcement, { resume: true });
+  await finish(t, controls);
+  assert.equal(states.A.volume, 18);
+  assert.deepEqual(calls.filter(([, action]) => action === 'SetVolume').map(([, , args]) => args.DesiredVolume), ['0']);
+  assert.deepEqual(reports, []);
+});
+
+test('Windows restoration never repeats an uncertain source write or unmutes a playing source', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const uri = 'http://music.invalid/track.mp3';
+  const { controls, states, speakers, calls, reports } = fixture({
+    count: 1, originalUri: uri, autoPlayRestoredSource: true, loseRestoreUriReply: true
+  });
+  Object.assign(speakers[0], { protocol: 'dlna', windowsRenderer: true });
+  states.A.state = 'PAUSED_PLAYBACK';
+  await controls.start(speakers, announcement, { resume: true });
+  await finish(t, controls);
+  assert.equal(calls.filter(([, action]) => action === 'SetAVTransportURI').length, 1);
+  assert.equal(states.A.state, 'PLAYING');
+  assert.equal(states.A.volume, 0);
+  assert.equal(reports.length, 1);
+  assert.match(reports[0].message, /could not be safely unmuted/);
 });
 
 test('Windows paused-source restoration leaves a source changed during Pause alone', async t => {
@@ -286,15 +499,22 @@ test('Windows announcement EOF needs recent exact-URL near-end proof before reta
           { TrackURI: track, RelTime: scenario === 'nonzero-pause' ? '0:00:04' : '0:00:00' }]
     });
     Object.assign(speakers[0], { protocol: 'dlna', windowsRenderer: true });
-    const options = { resume: true };
+    let completed;
+    const options = { resume: true, finished: error => { completed = error; } };
     await controls.start(speakers, speech, options);
     const next = controls.start(speakers, { ...announcement, url: 'http://homey.invalid/tts/second.mp3' }, options);
+    const verified = ['eof', 'shorter-track'].includes(scenario);
+    const nextResult = verified ? next : assert.rejects(next, /skipped/);
     await finish(t, controls);
-    await next;
-    assert.equal(calls.filter(([, action]) => action === 'announcement').length, 2);
-    assert.equal(states.A.uri, ['eof', 'shorter-track'].includes(scenario)
-      ? 'x-rincon-queue:A#0' : 'http://homey.invalid/tts/second.mp3', scenario);
-    assert.deepEqual(reports, []);
+    await nextResult;
+    assert.equal(calls.filter(([, action]) => action === 'announcement').length, verified ? 2 : 1);
+    assert.equal(states.A.uri, verified ? 'x-rincon-queue:A#0' : speech.url, scenario);
+    if (verified) assert.deepEqual(reports, []);
+    else {
+      assert.equal(reports.length, 1);
+      assert.match(reports[0].message, /completion could be verified/);
+      assert.match(completed.message, /skipped|completion could be verified/);
+    }
   }
 });
 

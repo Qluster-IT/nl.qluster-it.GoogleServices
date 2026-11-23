@@ -65,7 +65,7 @@ class GoogleServicesApp extends Homey.App {
       TtsServer.init({homey: this.homey});
       await this.setCloudJSON();
       await this.setDefaultCloudVoice();   
-      const { registerAnnouncement, basicSpeech, selectSpeaker, playAnnouncement, getPlayback } = require('./lib/speaker-announcements');
+      const { registerAnnouncement, basicSpeech, selectSpeaker, releaseSpeaker, playAnnouncement, getPlayback } = require('./lib/speaker-announcements');
       registerAnnouncement(this.homey, 'announce_googletts', async ({ device, text }) => {
         const language = device.getSettings().languagecode || 'en-GB';
         const decoded = await BL.decode(text, language);
@@ -120,19 +120,23 @@ class GoogleServicesApp extends Homey.App {
             const settings =  args.device.getSettings();
             const languagecode = settings && settings.languagecode ? settings.languagecode : 'en-GB';
             const speaker = await selectSpeaker(this.homey, args.device);
-            args.text = await BL.decode(args.text, languagecode);
-            if(args.text.length>200) throw new Error("Max 200 characters");
-            let url;
-            if (speaker) {
-              const media = { ...await basicSpeech(this.homey, args.text, languagecode, start.slow), text: args.text };
-              url = media.url;
-              await playAnnouncement(this.homey, args.device, speaker, media,
-                (device, tokens) => this.Triggers.urlTrigger.Card.trigger(device, { url: tokens.url, text: tokens.text }));
-            } else {
-              url = googleTTS.getAudioUrl(args.text, { lang:languagecode, slow: start.slow });
-              await this.Triggers.urlTrigger.Card.trigger(args.device, {url:url, text:args.text} );
+            try {
+              args.text = await BL.decode(args.text, languagecode);
+              if(args.text.length>200) throw new Error("Max 200 characters");
+              let url;
+              if (speaker) {
+                const media = { ...await basicSpeech(this.homey, args.text, languagecode, start.slow), text: args.text };
+                url = media.url;
+                await playAnnouncement(this.homey, args.device, speaker, media,
+                  (device, tokens) => this.Triggers.urlTrigger.Card.trigger(device, { url: tokens.url, text: tokens.text }));
+              } else {
+                url = googleTTS.getAudioUrl(args.text, { lang:languagecode, slow: start.slow });
+                await this.Triggers.urlTrigger.Card.trigger(args.device, {url:url, text:args.text} );
+              }
+              return start.af ? {url:url, text:args.text} : true;
+            } finally {
+              await releaseSpeaker(speaker);
             }
-            return start.af ? {url:url, text:args.text} : true;
           } catch (error) { console.log('Error: ' + error); throw error; }
         });
       }
@@ -300,18 +304,23 @@ class GoogleServicesApp extends Homey.App {
   }
 
   async sayCloudOnSpeaker(args, wait = false) {
-    const { selectSpeaker, playAnnouncement } = require('./lib/speaker-announcements');
+    const { selectSpeaker, releaseSpeaker, playAnnouncement } = require('./lib/speaker-announcements');
     const speaker = await selectSpeaker(this.homey, args.device);
-    const audio = await TtsServer.getUrl({ args, voice: args.voice });
-    const tokens = { url: audio.url, text: args.text, duration: audio.duration ?? -1 };
-    await Promise.all([
-      args.device.setCapabilityValue('device_url', tokens.url),
-      args.device.setCapabilityValue('device_duration', tokens.duration)
-    ]);
-    this.ClearFinishedTimer(args.device);
-    await playAnnouncement(this.homey, args.device, speaker, {
-      ...tokens, type: audio.audioConfig.audioEncoding === 'MP3' ? 'audio/mpeg' : 'audio/wav'
-    }, device => this.Triggers.cloudurlTrigger.Card.trigger(device, tokens));
+    let tokens;
+    try {
+      const audio = await TtsServer.getUrl({ args, voice: args.voice });
+      tokens = { url: audio.url, text: args.text, duration: audio.duration ?? -1 };
+      await Promise.all([
+        args.device.setCapabilityValue('device_url', tokens.url),
+        args.device.setCapabilityValue('device_duration', tokens.duration)
+      ]);
+      this.ClearFinishedTimer(args.device);
+      await playAnnouncement(this.homey, args.device, speaker, {
+        ...tokens, type: audio.audioConfig.audioEncoding === 'MP3' ? 'audio/mpeg' : 'audio/wav'
+      }, device => this.Triggers.cloudurlTrigger.Card.trigger(device, tokens));
+    } finally {
+      await releaseSpeaker(speaker);
+    }
     const trigger = args.device.getSetting('trigger_when_announcing') === true;
     if (trigger || wait) {
       const finished = this.SetFinishedTimer(args.device, tokens, trigger);

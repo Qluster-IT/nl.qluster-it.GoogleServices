@@ -17,7 +17,7 @@ function loadApp({ getVoices = async () => [], textToSpeech = {}, ttsServer, ann
     if (id === '@google-cloud/text-to-speech/build/src/v1') return textToSpeech;
     if (id === 'betterlogiclibrary') return { BL: { init: async () => {}, decode: async text => text } };
     if (id === './lib/tts-server') return ttsServer || { init() {}, setClient() {}, getVoices, getUrl: async () => ({}) };
-    if (id === './lib/speaker-announcements' && announcements) return announcements;
+    if (id === './lib/speaker-announcements' && announcements) return { releaseSpeaker: async () => {}, ...announcements };
     return Module.prototype.require.call(m, id);
   };
   m._compile(fs.readFileSync(filename, 'utf8'), filename);
@@ -597,6 +597,57 @@ test('Play Separately resolves a saved Sonos group by verified addresses and red
   assert.equal(restarted.knownSonosAddresses()[0].host, host, 'a scan miss does not erase the persisted address hint');
 });
 
+test('malformed speaker replies do not invalidate verified addresses or trigger rediscovery', async () => {
+  const id = 'dlna:uuid:rincon_00112233445501400';
+  const room = { id, protocol: 'sonos', host: '192.168.1.10' };
+  const malformed = () => Object.assign(new Error('Invalid header token'), { type: 'system', code: 'HPE_INVALID_HEADER_TOKEN' });
+  let calls = 0;
+  const Playback = compile('../lib/speaker-playback', {
+    'node-fetch': async () => {
+      calls++;
+      throw malformed();
+    }
+  }).exports;
+  const settings = { get: () => [{ id, host: room.host }] };
+  const playback = new Playback(() => {}, undefined, undefined, undefined, settings);
+  let scans = 0;
+  playback.refresh = async () => { scans++; return []; };
+  playback.refreshInBackground = () => { scans++; };
+  playback.updateSonosEndpoint(id, room, 1);
+  playback.invalidateSonosEndpoint(room, malformed());
+  assert.equal(playback.sonosEndpoints.get(id).room, room);
+  assert.equal(await playback.rediscoverSonosEndpoint(room, malformed()), undefined);
+  assert.equal(scans, 0);
+  await assert.rejects(playback.verifySonosAddress(room), { code: 'HPE_INVALID_HEADER_TOKEN' });
+  assert.equal(calls, 2);
+  assert.equal(playback.sonosEndpoints.get(id).room, room);
+  assert.equal(scans, 0);
+  playback.sonosEndpoints.clear();
+  await assert.rejects(playback.select({ id }), { code: 'HPE_INVALID_HEADER_TOKEN' });
+  assert.equal(calls, 4);
+  assert.equal(scans, 0);
+  const dlna = { protocol: 'dlna', id: 'dlna:uuid:windows', host: '192.168.1.20',
+    location: 'http://192.168.1.20/device.xml', endpoint: 'http://192.168.1.20/control' };
+  await assert.rejects(playback.addressResponds(dlna, [dlna.id]), { code: 'HPE_INVALID_HEADER_TOKEN' });
+  assert.equal(calls, 6);
+  assert.equal(scans, 0);
+});
+
+test('a malformed DLNA playback response never replays an uncertain transport write', async () => {
+  const commands = [];
+  const Playback = compile('../lib/speaker-playback', {
+    'node-fetch': async (_, options) => {
+      commands.push(options.headers.SOAPAction);
+      throw Object.assign(new Error('Invalid header token'), { type: 'system', code: 'HPE_INVALID_HEADER_TOKEN' });
+    }
+  }).exports;
+  const playback = new Playback(() => {});
+  const room = { protocol: 'dlna', endpoint: 'http://speaker.invalid/control', service: 'AVTransport' };
+  await assert.rejects(playback.playSingle(room, { url: 'http://homey.invalid/tts/test.mp3', type: 'audio/mpeg' }),
+    error => error.code === 'HPE_INVALID_HEADER_TOKEN' && error.beforePlayback !== true);
+  assert.deepEqual(commands, ['"AVTransport#SetAVTransportURI"']);
+});
+
 test('speech setup saves complete settings per session and preserves an offline default during repair', async () => {
   const register = compile('../lib/speech-setup', {
     './speaker-announcements': {
@@ -1078,7 +1129,7 @@ test('speaker playback loads Cast audio and sends DLNA commands in order', async
       const action = /#([^"]+)/.exec(options.headers.SOAPAction)[1];
       return { ok: !rejectDlna, status: rejectDlna ? 500 : 200, text: async () => missingResponse
         ? '<Envelope><Body/></Envelope>' : rejectDlna || soapFault
-        ? '<Envelope><Body><Fault><detail><UPnPError><errorCode dt:dt="string">716</errorCode></UPnPError></detail></Fault></Body></Envelope>'
+        ? `<Envelope><Body><Fault><detail><UPnPError><errorCode dt:dt="string">716</errorCode><errorDescription>Illegal\n  MIME-type ${'x'.repeat(200)}</errorDescription></UPnPError></detail></Fault></Body></Envelope>`
         : `<Envelope><Body><${action}Response/></Body></Envelope>` };
     }
   }).exports;
@@ -1102,7 +1153,11 @@ test('speaker playback loads Cast audio and sends DLNA commands in order', async
   assert.equal(parser.parse(metadata)['DIDL-Lite'].item.class, 'object.item.audioItem.musicTrack');
   commands.length = 0;
   rejectDlna = true;
-  await assert.rejects(playback.play(renderer, media), /rejected SetAVTransportURI \(HTTP 500, UPnP 716\)/);
+  await assert.rejects(playback.play(renderer, media), error => {
+    const [, description] = /rejected SetAVTransportURI \(HTTP 500, UPnP 716: (Illegal MIME-type x+)\)\.$/.exec(error.message);
+    assert.equal(description.length, 120);
+    return true;
+  });
   assert.equal(commands.length, 1);
   rejectDlna = false;
   for (const fault of [true, false]) {

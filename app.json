@@ -235,6 +235,18 @@
     "removeSpeakerGroup": {
       "method": "delete",
       "path": "/speaker-groups/:id"
+    },
+    "getTvPower": {
+      "method": "get",
+      "path": "/tv-power"
+    },
+    "setTvPowerAll": {
+      "method": "put",
+      "path": "/tv-power"
+    },
+    "setTvPower": {
+      "method": "put",
+      "path": "/tv-power/:id"
     }
   },
   "flow": {

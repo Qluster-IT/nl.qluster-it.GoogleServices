@@ -141,6 +141,17 @@
     "check_result_quota": "Google meldt een quotum of verzoeklimiet. Controleer het verbruik en de quota in Google Cloud Console.",
     "check_result_access": "Google weigert toegang. Controleer of de API is ingeschakeld, de facturering klopt en de sleutel of het serviceaccount voldoende rechten heeft.",
     "check_result_unreachable": "Google reageerde niet op tijd of is niet beschikbaar. Probeer het later opnieuw.",
-    "check_result_failed": "De test is mislukt. Controleer de opgeslagen instellingen en probeer het opnieuw."
+    "check_result_failed": "De test is mislukt. Controleer de opgeslagen instellingen en probeer het opnieuw.",
+    "tv_power": "Automatisch tv aan/uit",
+    "tv_power_help": "Alleen voor aankondigingen: Homey zet een geselecteerde Samsung-tv die uit staat aan en daarna weer uit. Een tv die al aan stond, blijft aan. Muziek en andere weergave zetten een tv nooit aan of uit.",
+    "tv_power_link_help": "Zet de tv aan voordat je hem selecteert. Homey bewaart het netwerkadres van de tv om hem later te kunnen wekken. Sta Google Services toe als de tv daarom vraagt.",
+    "tv_power_all": "Ook voor \"Alle luidsprekers\"",
+    "tv_power_all_help": "Geldt voor elke hierboven geselecteerde tv als een Flow op Alle luidsprekers aankondigt. De opties voor Alle luidsprekers zonder tv's zetten nooit een tv aan.",
+    "tv_power_member": "Automatisch aan- en uitzetten voor aankondigingen",
+    "tv_power_none": "Geen Samsung-tv's gevonden. Zet je tv aan en vernieuw de luidsprekerlijst.",
+    "tv_power_linking": "Verbinden met de tv. Sta Google Services toe als de tv daarom vraagt...",
+    "tv_power_saved": "Automatisch tv aan/uit opgeslagen.",
+    "tv_power_failed": "Automatisch tv aan/uit kon niet worden opgeslagen.",
+    "tv_power_load_failed": "De tv's konden niet worden geladen."
   }
 }

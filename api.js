@@ -1,6 +1,6 @@
 const TtsServer = require("./lib/tts-server");
 const { listGroups, writeGroup, deleteGroup, getMemberId } = require('./lib/speaker-groups');
-const { getPlayback } = require('./lib/speaker-announcements');
+const { getPlayback, getPower } = require('./lib/speaker-announcements');
 const { checkGoogleService } = require('./lib/google-service-checks');
 
 function requireReady(homey) {
@@ -39,6 +39,18 @@ module.exports = {
   async removeSpeakerGroup({ homey, params }) {
     requireReady(homey);
     return deleteGroup(homey.settings, params.id);
+  },
+  async getTvPower({ homey }) {
+    requireReady(homey);
+    return getPower(homey).list();
+  },
+  async setTvPowerAll({ homey, body }) {
+    requireReady(homey);
+    return getPower(homey).setAll(body?.enabled);
+  },
+  async setTvPower({ homey, params, body }) {
+    requireReady(homey);
+    return getPower(homey).setTv(params.id, body?.enabled);
   }
     // {
     //   method: 'GET',

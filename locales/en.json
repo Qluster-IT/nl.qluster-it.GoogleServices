@@ -141,6 +141,17 @@
     "check_result_quota": "Google reported a quota or rate limit. Check usage and quotas in Google Cloud Console.",
     "check_result_access": "Google denied access. Check API enablement, billing, and key restrictions or service account permissions.",
     "check_result_unreachable": "Google did not respond in time or is unavailable. Try again later.",
-    "check_result_failed": "The test failed. Check the saved settings and try again."
+    "check_result_failed": "The test failed. Check the saved settings and try again.",
+    "tv_power": "Automatic TV power",
+    "tv_power_help": "For announcements only: Homey switches on a selected Samsung TV that is off, and switches it off again afterwards. A TV that was already on stays on. Music and other playback never switch a TV on or off.",
+    "tv_power_link_help": "Switch the TV on before you select it. Homey saves the TV's network address so it can wake it later. If the TV asks, allow Google Services.",
+    "tv_power_all": "Also for \"All speakers\"",
+    "tv_power_all_help": "Applies to every selected TV above when a Flow announces on All speakers. The All speakers options without TVs never switch TVs on.",
+    "tv_power_member": "Turn on and off automatically for announcements",
+    "tv_power_none": "No Samsung TVs found. Switch your TV on and refresh the speaker list.",
+    "tv_power_linking": "Connecting to the TV. Allow Google Services on the TV if it asks...",
+    "tv_power_saved": "Automatic TV power saved.",
+    "tv_power_failed": "Could not save automatic TV power.",
+    "tv_power_load_failed": "Could not load the TVs."
   }
 }

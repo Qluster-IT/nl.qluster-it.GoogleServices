@@ -75,6 +75,42 @@ test('TTS cache retains only the 100 most recently used completed entries', asyn
   assert.equal(server.Urls.length, 100);
 });
 
+test('cached Cloud speech uses the current Homey address without synthesizing again', async () => {
+  const { server, binary, requests } = createServer();
+  let address = '192.0.2.1';
+  const device = {
+    homey: { cloud: { getLocalAddress: async () => address } },
+    getSettings: () => ({})
+  };
+  const args = { text: 'IP change', device };
+  const first = await server.getUrl({ args });
+  const oldUrl = first.url;
+  address = '192.0.2.2';
+  const second = await server.getUrl({ args });
+  assert.equal(second, first);
+  assert.equal(second.binary, binary);
+  assert.equal(requests(), 1);
+  assert.equal(new URL(oldUrl).hostname, '192.0.2.1');
+  assert.equal(new URL(second.url).hostname, '192.0.2.2');
+  assert.equal(new URL(second.url).pathname, new URL(oldUrl).pathname);
+});
+
+test('new Cloud speech uses the address after an in-flight synthesis finishes', async () => {
+  const { server, binary } = createServer();
+  const synthesis = deferred();
+  let address = '192.0.2.1';
+  server.client.synthesizeSpeech = () => synthesis.promise;
+  const device = {
+    homey: { cloud: { getLocalAddress: async () => address } },
+    getSettings: () => ({})
+  };
+  const pending = server.getUrl({ args: { text: 'IP change while generating', device } });
+  await new Promise(resolve => setImmediate(resolve));
+  address = '192.0.2.2';
+  synthesis.resolve([{ audioContent: binary }]);
+  assert.equal(new URL((await pending).url).hostname, '192.0.2.2');
+});
+
 test('TTS duration parsing reuses the audio buffer and failures do not poison the cache', async () => {
   const { server, get, binary, parsed, errors } = createServer();
   const result = await get('valid');
@@ -261,16 +297,15 @@ test('requests with a foreign host header get one reply instead of a second writ
   m._compile(fs.readFileSync(filename, 'utf8'), filename);
   const server = m.exports;
   server.init({ client: null, homey: {} });
-  server.ip = '127.0.0.1';
   server.Urls = [{ id: 'abc', binary: Buffer.alloc(4), audioConfig: { audioEncoding: 'MP3' } }];
   let heads = 0;
   const res = { writeHead() { if (heads++) throw new Error('ERR_HTTP_HEADERS_SENT'); }, write() {}, end() {} };
-  handler({ headers: { host: 'other:47333' }, url: '/tts/abc.mp3' }, res);
+  handler({ headers: { host: 'other:47333' }, socket: { localAddress: '127.0.0.1' }, url: '/tts/abc.mp3' }, res);
   assert.equal(heads, 1);
 
-  const reply = url => {
+  const reply = (url, address = '127.0.0.1') => {
     const out = { body: [] };
-    handler({ headers: { host: '127.0.0.1:47333' }, url }, {
+    handler({ headers: { host: `${address}:47333` }, socket: { localAddress: `::ffff:${address}` }, url }, {
       writeHead: (status, headers) => { out.status = status; out.headers = headers; },
       write: chunk => out.body.push(chunk),
       end: chunk => { if (chunk) out.body.push(chunk); }
@@ -280,6 +315,7 @@ test('requests with a foreign host header get one reply instead of a second writ
   const audio = reply('/tts/abc.mp3');
   assert.equal(audio.headers['content-type'], 'audio/mpeg');
   assert.equal(audio.body[0], server.Urls[0].binary);
+  assert.equal(reply('/tts/abc.mp3', '192.0.2.2').body[0], server.Urls[0].binary);
   assert.equal(reply('/tts/unknown.mp3').body[0], JSON.stringify({ status: 'ok' }));
 });
 
