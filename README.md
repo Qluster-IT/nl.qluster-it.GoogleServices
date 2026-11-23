@@ -172,6 +172,11 @@ BLL coding is optional in supported text fields. When Better Logic Library is un
 
 ## Changelog
 
+### 3.2.0
+
+- Optionally switch supported Samsung TVs on for announcements and off afterwards.
+- Improved speech URLs and playback restoration, including paused Windows audio.
+
 ### 3.1.3
 
 - Improved announcements on Windows and UPnP/DLNA speakers, including playback restoration and completion detection.

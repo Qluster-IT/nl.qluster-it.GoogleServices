@@ -1543,5 +1543,20 @@
     "ru": "Улучшены объявления на устройствах Windows и UPnP/DLNA, включая восстановление воспроизведения и определение завершения.\nЗависшие устройства теперь сообщают о более понятной ошибке без повторной загрузки источника или воспроизведения ожидающих объявлений.",
     "ko": "Windows 및 UPnP/DLNA 스피커의 안내 재생을 개선했습니다. 재생 복원과 종료 감지도 개선했습니다.\n멈춘 스피커는 소스를 다시 불러오거나 대기 중인 안내를 재생하지 않고 더 명확한 오류를 표시합니다.",
     "ar": "تم تحسين الإعلانات على مكبرات صوت Windows وUPnP/DLNA، بما في ذلك استعادة التشغيل واكتشاف انتهاء الإعلان.\nتعرض مكبرات الصوت العالقة الآن خطأً أوضح دون إعادة تحميل المصدر أو تشغيل الإعلانات المنتظرة."
+  },
+  "3.2.0": {
+    "en": "Optionally switch supported Samsung TVs on for announcements and off afterwards.\nImproved speech URLs and playback restoration, including paused Windows audio.",
+    "nl": "Schakel ondersteunde Samsung-tv's optioneel in voor aankondigingen en daarna weer uit.\nSpraak-URL's en het herstellen van de weergave zijn verbeterd, ook voor gepauzeerde Windows-audio.",
+    "da": "Slå understøttede Samsung-tv'er til ved meddelelser og fra igen bagefter, hvis du ønsker det.\nForbedrede tale-URL'er og gendannelse af afspilning, herunder lyd sat på pause i Windows.",
+    "de": "Unterstützte Samsung-Fernseher können für Durchsagen optional eingeschaltet und danach wieder ausgeschaltet werden.\nSprach-URLs und die Wiederherstellung der Wiedergabe wurden verbessert, auch für pausierte Windows-Audioinhalte.",
+    "es": "Activa opcionalmente los televisores Samsung compatibles para los avisos y apágalos después.\nMejoradas las URL de voz y la restauración de la reproducción, incluido el audio de Windows en pausa.",
+    "fr": "Activez éventuellement les téléviseurs Samsung compatibles pour les annonces et éteignez-les ensuite.\nAmélioration des URL vocales et de la restauration de la lecture, y compris l'audio Windows en pause.",
+    "it": "Accendi facoltativamente i televisori Samsung compatibili per gli annunci e spegnili al termine.\nMigliorati gli URL vocali e il ripristino della riproduzione, anche per l'audio di Windows in pausa.",
+    "no": "Slå eventuelt på støttede Samsung-TV-er for kunngjøringer og av igjen etterpå.\nForbedrede tale-URL-er og gjenoppretting av avspilling, også for Windows-lyd som er satt på pause.",
+    "sv": "Slå valfritt på Samsung-tv-apparater som stöds för meddelanden och stäng av dem efteråt.\nFörbättrade tal-URL:er och återställning av uppspelning, även för pausat Windows-ljud.",
+    "pl": "Opcjonalnie włączaj obsługiwane telewizory Samsung na czas komunikatów i wyłączaj je po ich zakończeniu.\nUlepszono adresy URL mowy i przywracanie odtwarzania, także wstrzymanego dźwięku Windows.",
+    "ru": "При необходимости включайте поддерживаемые телевизоры Samsung для объявлений и выключайте их после завершения.\nУлучшены ссылки на речь и восстановление воспроизведения, в том числе приостановленного звука Windows.",
+    "ko": "지원되는 삼성 TV를 안내 방송에 맞춰 선택적으로 켜고 방송 후 다시 끌 수 있습니다.\n음성 URL과 일시 정지된 Windows 오디오를 포함한 재생 복원을 개선했습니다.",
+    "ar": "يمكن اختيار تشغيل أجهزة تلفزيون Samsung المدعومة للإعلانات وإيقافها بعد ذلك.\nتم تحسين روابط الصوت واستعادة التشغيل، بما في ذلك صوت Windows المتوقف مؤقتًا."
   }
 }
