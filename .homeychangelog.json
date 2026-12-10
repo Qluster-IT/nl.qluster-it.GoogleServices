@@ -1573,5 +1573,20 @@
     "ru": "Исправлены настройки при добавлении и восстановлении голосовых устройств.\nДля объявлений Sonos теперь по умолчанию используется режим «Воспроизводить отдельно».",
     "ko": "음성 기기 설정 및 복구 화면의 설정을 수정했습니다.\nSonos 안내 방송은 이제 기본적으로 개별 재생을 사용합니다.",
     "ar": "تم إصلاح إعدادات إضافة الأجهزة الصوتية وإصلاحها.\nتستخدم إعلانات Sonos الآن خيار تشغيل منفصل افتراضيًا."
+  },
+  "3.2.2": {
+    "en": "Updated dependencies.",
+    "nl": "Afhankelijkheden bijgewerkt.",
+    "da": "Opdaterede afhængigheder.",
+    "de": "Abhängigkeiten aktualisiert.",
+    "es": "Dependencias actualizadas.",
+    "fr": "Dépendances mises à jour.",
+    "it": "Dipendenze aggiornate.",
+    "no": "Oppdaterte avhengigheter.",
+    "sv": "Uppdaterade beroenden.",
+    "pl": "Zaktualizowano zależności.",
+    "ru": "Обновлены зависимости.",
+    "ko": "종속성을 업데이트했습니다.",
+    "ar": "تم تحديث التبعيات."
   }
 }

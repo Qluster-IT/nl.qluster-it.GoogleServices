@@ -172,6 +172,10 @@ BLL coding is optional in supported text fields. When Better Logic Library is un
 
 ## Changelog
 
+### 3.2.2
+
+- Updated dependencies.
+
 ### 3.2.1
 
 - Fixed speech device setup and repair settings.
